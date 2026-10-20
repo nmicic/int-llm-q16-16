@@ -1,0 +1,72 @@
+[
+  {
+    "label": "none (control)",
+    "spec": null,
+    "trainable": 14272,
+    "losses": [
+      2.5497,
+      2.3528,
+      2.4485,
+      2.5959,
+      2.7284
+    ],
+    "median": 2.5497,
+    "diverged": 0
+  },
+  {
+    "label": "freeze mlp",
+    "spec": "mlp",
+    "trainable": 6080,
+    "losses": [
+      2.4448,
+      2.3789,
+      2.2139,
+      2.5068,
+      2.617
+    ],
+    "median": 2.4448,
+    "diverged": 0
+  },
+  {
+    "label": "freeze attn",
+    "spec": "attn",
+    "trainable": 10176,
+    "losses": [
+      2.5065,
+      2.4251,
+      2.3439,
+      2.5717,
+      2.5962
+    ],
+    "median": 2.5065,
+    "diverged": 0
+  },
+  {
+    "label": "freeze body",
+    "spec": "body",
+    "trainable": 1984,
+    "losses": [
+      2.546,
+      2.3973,
+      2.356,
+      2.4668,
+      2.4867
+    ],
+    "median": 2.4668,
+    "diverged": 0
+  },
+  {
+    "label": "freeze emb,head",
+    "spec": "emb,head",
+    "trainable": 12288,
+    "losses": [
+      2.1775,
+      3.0072,
+      2.4109,
+      7.6734,
+      3.4553
+    ],
+    "median": 3.0072,
+    "diverged": 1
+  }
+]

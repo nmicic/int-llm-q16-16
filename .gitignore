@@ -1,0 +1,11 @@
+gpt_train_baseline
+gpt_train_state
+input.txt
+*.candidate.mgw
+*.candidate.json
+build/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+archive/

@@ -1,0 +1,72 @@
+[
+  {
+    "label": "init-from, no freeze, Q16.48",
+    "freeze": null,
+    "spec": null,
+    "losses": [
+      2.5321,
+      2.324,
+      2.4364,
+      2.5209,
+      2.563
+    ],
+    "median": 2.5209,
+    "diverged": 0
+  },
+  {
+    "label": "init-from, freeze body, Q16.48",
+    "freeze": "body",
+    "spec": null,
+    "losses": [
+      2.5003,
+      2.5194,
+      2.3947,
+      2.6043,
+      2.4887
+    ],
+    "median": 2.5003,
+    "diverged": 0
+  },
+  {
+    "label": "init-from, freeze body, cand-B",
+    "freeze": "body",
+    "spec": "p=12/16,g=11/16,m=24/32,v=20/16:sqrt",
+    "losses": [
+      2.4888,
+      2.4043,
+      2.4799,
+      2.4933,
+      2.6906
+    ],
+    "median": 2.4888,
+    "diverged": 0
+  },
+  {
+    "label": "init-from, freeze body, cand-C",
+    "freeze": "body",
+    "spec": "p=12/16,g=2/8,m=24/32,v=30/32",
+    "losses": [
+      2.5337,
+      2.3175,
+      2.3476,
+      3.3652,
+      2.2494
+    ],
+    "median": 2.3476,
+    "diverged": 0
+  },
+  {
+    "label": "init-from, freeze body, flat Q16.16",
+    "freeze": "body",
+    "spec": "p=12/16,g=12/16,m=12/16,v=12/16",
+    "losses": [
+      2.8416,
+      3.5972,
+      10.369,
+      9.3747,
+      17.6866
+    ],
+    "median": 9.3747,
+    "diverged": 3
+  }
+]

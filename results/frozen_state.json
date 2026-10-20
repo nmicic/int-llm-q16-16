@@ -1,0 +1,72 @@
+[
+  {
+    "label": "freeze body, Q16.48 state",
+    "freeze": "body",
+    "spec": null,
+    "losses": [
+      2.546,
+      2.3973,
+      2.356,
+      2.4668,
+      2.4867
+    ],
+    "median": 2.4668,
+    "diverged": 0
+  },
+  {
+    "label": "freeze body, candidate-C",
+    "freeze": "body",
+    "spec": "p=12/16,g=2/8,m=24/32,v=30/32",
+    "losses": [
+      8.0086,
+      2.301,
+      2.6442,
+      7.182,
+      2.6022
+    ],
+    "median": 2.6442,
+    "diverged": 2
+  },
+  {
+    "label": "freeze body, candidate-B",
+    "freeze": "body",
+    "spec": "p=12/16,g=11/16,m=24/32,v=20/16:sqrt",
+    "losses": [
+      2.6572,
+      2.4557,
+      2.346,
+      2.4803,
+      2.4754
+    ],
+    "median": 2.4754,
+    "diverged": 0
+  },
+  {
+    "label": "freeze body, flat Q16.16",
+    "freeze": "body",
+    "spec": "p=12/16,g=12/16,m=12/16,v=12/16",
+    "losses": [
+      2.2761,
+      7.1417,
+      2.4515,
+      3.0884,
+      2.9712
+    ],
+    "median": 2.9712,
+    "diverged": 1
+  },
+  {
+    "label": "freeze body, m=16/16,v=20/16:sqrt",
+    "freeze": "body",
+    "spec": "p=12/16,g=2/8,m=16/16,v=20/16:sqrt",
+    "losses": [
+      11.3222,
+      7.6445,
+      3.048,
+      2.9119,
+      8.4485
+    ],
+    "median": 7.6445,
+    "diverged": 3
+  }
+]

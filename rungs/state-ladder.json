@@ -1,0 +1,201 @@
+{
+  "description": "Training-state precision ladder for MicroGPT (14,272 parameters).",
+  "num_params": 14272,
+  "reference": {
+    "sha256": "466cfe9dba7b888cdaa23dedf4b10351826795793448c8e95dcb0f7a61ed33eb",
+    "final_loss": 2.5497,
+    "note": "Pinned 5,000-step Q16.48 output, shared with int-llm and int-llm-precision-ladder."
+  },
+  "rungs": [
+    {
+      "spec": "p=48,g=48,m=48,v=48",
+      "label": "instrumented-noop",
+      "note": "Quantizer active but lossless. Must still reproduce the pinned checkpoint."
+    },
+    {
+      "spec": "p=16,g=16,m=16,v=16",
+      "label": "flat-q16.16",
+      "note": "The naive reading of 'Q16.16 training': one flat grid for every array."
+    },
+    {
+      "spec": "p=24",
+      "label": "ablate-p-F24",
+      "note": "Parameters alone."
+    },
+    {
+      "spec": "p=20",
+      "label": "ablate-p-F20",
+      "note": "Parameters alone."
+    },
+    {
+      "spec": "p=16",
+      "label": "ablate-p-F16",
+      "note": "Parameters alone."
+    },
+    {
+      "spec": "p=12",
+      "label": "ablate-p-F12",
+      "note": "Parameters alone."
+    },
+    {
+      "spec": "p=8",
+      "label": "ablate-p-F8",
+      "note": "Parameters alone."
+    },
+    {
+      "spec": "g=24",
+      "label": "ablate-g-F24",
+      "note": "Gradients alone, rounded at the optimizer boundary."
+    },
+    {
+      "spec": "g=20",
+      "label": "ablate-g-F20",
+      "note": "Gradients alone, rounded at the optimizer boundary."
+    },
+    {
+      "spec": "g=16",
+      "label": "ablate-g-F16",
+      "note": "Gradients alone, rounded at the optimizer boundary."
+    },
+    {
+      "spec": "g=12",
+      "label": "ablate-g-F12",
+      "note": "Gradients alone, rounded at the optimizer boundary."
+    },
+    {
+      "spec": "g=8",
+      "label": "ablate-g-F8",
+      "note": "Gradients alone, rounded at the optimizer boundary."
+    },
+    {
+      "spec": "m=40",
+      "label": "ablate-m-F40",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "m=32",
+      "label": "ablate-m-F32",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "m=28",
+      "label": "ablate-m-F28",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "m=24",
+      "label": "ablate-m-F24",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "m=22",
+      "label": "ablate-m-F22",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "m=20",
+      "label": "ablate-m-F20",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "m=16",
+      "label": "ablate-m-F16",
+      "note": "First Adam moment alone."
+    },
+    {
+      "spec": "v=44",
+      "label": "ablate-v-F44",
+      "note": "Second Adam moment alone."
+    },
+    {
+      "spec": "v=40",
+      "label": "ablate-v-F40",
+      "note": "Second Adam moment alone."
+    },
+    {
+      "spec": "v=36",
+      "label": "ablate-v-F36",
+      "note": "Second Adam moment alone."
+    },
+    {
+      "spec": "v=32",
+      "label": "ablate-v-F32",
+      "note": "Second Adam moment alone."
+    },
+    {
+      "spec": "v=24",
+      "label": "ablate-v-F24",
+      "note": "Second Adam moment alone."
+    },
+    {
+      "spec": "v=16",
+      "label": "ablate-v-F16",
+      "note": "Second Adam moment alone."
+    },
+    {
+      "spec": "p=12/16",
+      "label": "p-int16",
+      "note": "Parameters in int16; observed max magnitude 4.05 needs 3 integer bits."
+    },
+    {
+      "spec": "g=11/16",
+      "label": "g-int16",
+      "note": "Gradients in int16; observed max magnitude 8.49 needs 4 integer bits."
+    },
+    {
+      "spec": "m=24/32",
+      "label": "m-int32",
+      "note": "First moment in int32 at the measured cliff."
+    },
+    {
+      "spec": "v=30/32",
+      "label": "v-int32-linear",
+      "note": "Second moment in int32 without a change of representation."
+    },
+    {
+      "spec": "v=24/16:sqrt",
+      "label": "v-int16-sqrt-F24",
+      "note": "Container holds sqrt(v), halving the dynamic range it must span."
+    },
+    {
+      "spec": "v=22/16:sqrt",
+      "label": "v-int16-sqrt-F22",
+      "note": "Container holds sqrt(v), halving the dynamic range it must span."
+    },
+    {
+      "spec": "v=20/16:sqrt",
+      "label": "v-int16-sqrt-F20",
+      "note": "Container holds sqrt(v), halving the dynamic range it must span."
+    },
+    {
+      "spec": "v=18/16:sqrt",
+      "label": "v-int16-sqrt-F18",
+      "note": "Container holds sqrt(v), halving the dynamic range it must span."
+    },
+    {
+      "spec": "v=16/16:sqrt",
+      "label": "v-int16-sqrt-F16",
+      "note": "Container holds sqrt(v), halving the dynamic range it must span."
+    },
+    {
+      "spec": "p=12/16,g=11/16",
+      "label": "pg-int16",
+      "note": "Both tolerant arrays narrowed; moments left in Q16.48."
+    },
+    {
+      "spec": "p=12/16,g=11/16,m=24/32,v=30/32",
+      "label": "candidate-A",
+      "note": "Tolerant arrays int16, moments int32."
+    },
+    {
+      "spec": "p=12/16,g=11/16,m=24/32,v=20/16:sqrt",
+      "label": "candidate-B",
+      "note": "As candidate-A but the second moment moves to int16 via sqrt storage."
+    },
+    {
+      "spec": "p=12/16,g=11/16,m=24/48,v=24/48",
+      "label": "candidate-C",
+      "note": "Conservative fallback: moments keep 48-bit containers."
+    }
+  ]
+}

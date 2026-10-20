@@ -1,0 +1,76 @@
+{
+  "expected_sha256": "466cfe9dba7b888cdaa23dedf4b10351826795793448c8e95dcb0f7a61ed33eb",
+  "binaries": [
+    {
+      "binary": "gpt_train_baseline",
+      "sha256": "466cfe9dba7b888cdaa23dedf4b10351826795793448c8e95dcb0f7a61ed33eb",
+      "ok": true,
+      "final_loss": 2.5497,
+      "loss_trajectory": {
+        "1": 3.2586,
+        "100": 2.3643,
+        "1000": 2.4748,
+        "2500": 2.9148,
+        "5000": 2.5497
+      },
+      "samples": [
+        "kayla",
+        "daia",
+        "lee",
+        "kayan",
+        "maha",
+        "kaia",
+        "ramiar",
+        "anall",
+        "ainale",
+        "kelel",
+        "malana",
+        "arile",
+        "marion",
+        "avile",
+        "calan",
+        "kaylia",
+        "diaria",
+        "sarona",
+        "jahel",
+        "karin"
+      ]
+    },
+    {
+      "binary": "gpt_train_state",
+      "sha256": "466cfe9dba7b888cdaa23dedf4b10351826795793448c8e95dcb0f7a61ed33eb",
+      "ok": true,
+      "final_loss": 2.5497,
+      "loss_trajectory": {
+        "1": 3.2586,
+        "100": 2.3643,
+        "1000": 2.4748,
+        "2500": 2.9148,
+        "5000": 2.5497
+      },
+      "samples": [
+        "kayla",
+        "daia",
+        "lee",
+        "kayan",
+        "maha",
+        "kaia",
+        "ramiar",
+        "anall",
+        "ainale",
+        "kelel",
+        "malana",
+        "arile",
+        "marion",
+        "avile",
+        "calan",
+        "kaylia",
+        "diaria",
+        "sarona",
+        "jahel",
+        "karin"
+      ]
+    }
+  ],
+  "verdict": "PASS"
+}

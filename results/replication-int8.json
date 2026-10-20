@@ -1,0 +1,91 @@
+{
+  "seeds": [
+    42,
+    7,
+    1337,
+    20260826,
+    99991
+  ],
+  "results": [
+    {
+      "spec": "p=12/16,g=3/8,m=24/32,v=20/16:sqrt",
+      "runs": [
+        {
+          "seed": 42,
+          "ok": true,
+          "final_loss": 2.5578,
+          "name_shaped": 20
+        },
+        {
+          "seed": 7,
+          "ok": true,
+          "final_loss": 2.271,
+          "name_shaped": 19
+        },
+        {
+          "seed": 1337,
+          "ok": true,
+          "final_loss": 34.9141,
+          "name_shaped": 18
+        },
+        {
+          "seed": 20260826,
+          "ok": true,
+          "final_loss": 2.7136,
+          "name_shaped": 20
+        },
+        {
+          "seed": 99991,
+          "ok": true,
+          "final_loss": 31.4155,
+          "name_shaped": 19
+        }
+      ],
+      "median": 2.7136,
+      "min": 2.271,
+      "max": 34.9141,
+      "diverged": 2,
+      "n": 5
+    },
+    {
+      "spec": "p=12/16,g=2/8,m=24/32,v=30/32",
+      "runs": [
+        {
+          "seed": 42,
+          "ok": true,
+          "final_loss": 2.3931,
+          "name_shaped": 20
+        },
+        {
+          "seed": 7,
+          "ok": true,
+          "final_loss": 2.3315,
+          "name_shaped": 20
+        },
+        {
+          "seed": 1337,
+          "ok": true,
+          "final_loss": 2.3352,
+          "name_shaped": 20
+        },
+        {
+          "seed": 20260826,
+          "ok": true,
+          "final_loss": 2.8695,
+          "name_shaped": 20
+        },
+        {
+          "seed": 99991,
+          "ok": true,
+          "final_loss": 2.5151,
+          "name_shaped": 20
+        }
+      ],
+      "median": 2.3931,
+      "min": 2.3315,
+      "max": 2.8695,
+      "diverged": 0,
+      "n": 5
+    }
+  ]
+}
