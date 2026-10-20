@@ -4,8 +4,18 @@ An exploration spike. It asks one question: **can MicroGPT be trained
 end to end with training state narrower than Q16.48, and if so, what has
 to change to keep it converging?**
 
-It is the training-state counterpart to
-[`int-llm-precision-ladder`](https://github.com/nmicic/int-llm-precision-ladder),
+No new reduced-precision technique is claimed here. Related experiments
+were already carried out in
+[`int-llm/gpu`](https://github.com/nmicic/int-llm/blob/main/gpu/README.md)
+and
+[`int-llm-precision-ladder`](https://github.com/nmicic/int-llm-precision-ladder).
+They covered inference accuracy, compact weight storage, and GPU
+performance, including Q16.16 matrix multiplication. This repository
+exists because an internal, unpublished project needed a smaller
+training-state footprint. It records the configuration search,
+convergence checks, and reproducible state hashes needed by that project.
+
+It is the training-state counterpart to the precision ladder,
 which narrowed *stored weights for inference* and deliberately left
 everything else in Q16.48. Parameters, gradients, and the two Adam moment
 arrays were never part of that sweep. They are the entire subject of this
