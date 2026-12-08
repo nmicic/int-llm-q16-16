@@ -1,57 +1,18 @@
 # int-llm-q16-16
 
-An exploration spike. It asks one question: **can MicroGPT be trained
-end to end with training state narrower than Q16.48, and if so, what has
-to change to keep it converging?**
+**Config D trained a 14,272-parameter MicroGPT end to end with state that fits in 156,992 bytes, 34.4% of the full-width Q16.48 budget.** It gave lower loss on 5,000 held-out names for every one of 25 paired seeds. Configs C and D differ only in the number of fractional bits used for each gradient. [Results](RESULTS.md) · [Paired loss measurements](results/gradient-paired.json)
 
-No new reduced-precision technique is claimed here. Related experiments
-were already carried out in
-[`int-llm/gpu`](https://github.com/nmicic/int-llm/blob/main/gpu/README.md)
-and
-[`int-llm-precision-ladder`](https://github.com/nmicic/int-llm-precision-ladder).
-They covered inference accuracy, compact weight storage, and GPU
-performance, including Q16.16 matrix multiplication. This repository
-exists because an internal, unpublished project needed a smaller
-training-state footprint. It records the configuration search,
-convergence checks, and reproducible state hashes needed by that project.
+| Training configuration | Gradient storage | State at the specified widths (bytes) | Mean held-out loss difference from full width |
+| --- | --- | ---: | ---: |
+| Full-width Q16.48 | 64 bits, 48 fractional | 456,704 | 0 (reference) |
+| Config C | 8 bits, 2 fractional | 156,992 | +0.1713 |
+| Config D | 8 bits, 6 fractional | 156,992 | −0.0218 |
 
-It is the training-state counterpart to the precision ladder,
-which narrowed *stored weights for inference* and deliberately left
-everything else in Q16.48. Parameters, gradients, and the two Adam moment
-arrays were never part of that sweep. They are the entire subject of this
-one. Both repositories start from the Q16.48 integer-only oracle in
-[`int-llm`](https://github.com/nmicic/int-llm).
+The byte counts cover parameters, gradients and both Adam moments at their specified widths. The C trainer simulates those widths in 64-bit arrays. Rounding on each store changes the training trajectory. Config C supplies the reference trace for reimplementations. Config D also converged with name-shaped samples on all five seeds in the separate convergence check. With rounding disabled, the trainer reproduces the original checkpoint byte for byte. [Config C trace](results/state-oracle.json) · [Config D trace](results/state-oracle-config-D.json)
 
-> **Status and scope.** This is a reduced-precision *training* experiment,
-> and its output is **not bit-exact against the `int-llm` Q16.48 oracle**.
-> Rounding parameters, gradients, and Adam moments on every store changes
-> the optimizer trajectory, so the result is a different model with its own
-> convergence evidence, not an approximation of the reference checkpoint.
-> Everything here is one model, MicroGPT with 14,272 parameters, trained on
-> one names corpus and scored on 5,000 held-out documents of that corpus.
-> Flat Q16.16 across all four arrays diverges on every seed tried. Two mixed
-> configurations store the training state in 156,992 bytes instead of
-> 456,704, 34.4% of the Q16.48 footprint:
->
-> - **config C**, `p=12/16,g=2/8,m=24/32,v=30/32`, is the accepted state,
->   the one an internal reimplementation is held to. Its held-out loss is
->   0.1713 above that of full-width training (mean over 25 seeds, worse on
->   all 25). Moving only its gradient from two fractional bits to six
->   removes that cost.
-> - **config D**, `p=12/16,g=6/8,m=24/32,v=30/32`, is config C with the
->   gradient at six fractional bits in the same int8. Its held-out loss is
->   0.0218 below that of full width (mean over 25 seeds, lower on all 25),
->   and on five of five seeds it converges with name-shaped samples.
->
-> That reduction is what the memory budget of an internal, unpublished
-> project built on this trainer required. The loss of exactness is its
-> price, and for config C also the held-out loss above. The unquantized
-> control path reproduces the `int-llm` checkpoint byte for byte; that is
-> the proof that the instrumentation is inert. The
-> state of each quantized trainer is also pinned as an ordered, hashed trace
-> (`results/state-oracle.json` for config C,
-> `results/state-oracle-config-D.json` for config D) so that an independent
-> reimplementation can be checked against it step by step.
+The C trainer and arithmetic header come through the precision ladder from the original integer MicroGPT implementation. The ladder studies stored inference weights. This project measures memory use and convergence during training. Run `make gradient-paired` with Python 3 to reproduce the loss comparisons from the recorded per-seed runs. [Original C implementation](https://github.com/nmicic/int-llm) · [Precision ladder](https://github.com/nmicic/int-llm-precision-ladder) · [Source provenance](PROVENANCE.md)
+
+**Nenad Micic, Belgium** · [LinkedIn](https://be.linkedin.com/in/nenadmicic) · [ORCID](https://orcid.org/0009-0005-6816-8621) · [Citation and BibTeX](citation.md)
 
 ## Why it matters
 
@@ -294,26 +255,6 @@ byte on a second platform (Ubuntu 24.04, x86-64, gcc 13.3) on that date, and
 both ordered-state captures and the unit tests pass there through
 `make verify-remote` (`results/verify-remote.txt`).
 
-## Related int-llm repositories
-
-- [`int-llm`](https://github.com/nmicic/int-llm) — the Q16.48 integer-only
-  stack in pure C. Source of the MicroGPT trainer, the arithmetic header, and
-  the reference checkpoint used here.
-- [`int-llm-precision-ladder`](https://github.com/nmicic/int-llm-precision-ladder)
-  — the sibling experiment. Narrows *stored inference weights* to mixed
-  F11/F12 int16 while keeping the oracle's greedy decisions; also the
-  immediate source of the two C files in `src/`. This repository narrows the
-  *training state* instead, and cannot keep exactness.
-- [`int-llm-coordinate-permutation`](https://github.com/nmicic/int-llm-coordinate-permutation)
-  — reversible vocabulary, neuron, attention-head, and hidden-coordinate
-  permutations with exact Q16.48 validation.
-- [`int-llm-viz`](https://github.com/nmicic/int-llm-viz) — visual anatomy of
-  the Q16.48 GPT: offline HTML pages whose every number is exact.
-- [`int-llm-sql`](https://github.com/nmicic/int-llm-sql) — bit-exact MicroGPT
-  inference in pure SQLite SQL.
-- [`int-llm-postscript`](https://github.com/nmicic/int-llm-postscript) —
-  bit-exact MicroGPT inference and training in pure PostScript.
-
 ## Layout
 
 ```
@@ -338,4 +279,19 @@ results/                   committed evidence, one make target per file but thre
 ```
 
 Provenance and hashes are in [PROVENANCE.md](PROVENANCE.md).
-Licensed under Apache-2.0.
+
+## Related int-llm repositories
+
+| Repository | Contribution |
+| --- | --- |
+| [int-llm](https://github.com/nmicic/int-llm) | Provides the Q16.48 C reference for end-to-end MicroGPT training and TinyLlama-1.1B inference. |
+| [int-llm-precision-ladder](https://github.com/nmicic/int-llm-precision-ladder) | Converts TinyLlama to mixed F11/F12 two-byte weights and checks its greedy choices against the Q16.48 reference. |
+| [int-llm-coordinate-permutation](https://github.com/nmicic/int-llm-coordinate-permutation) | Tests reversible changes to token, neuron, attention-head and residual-coordinate order in Llama checkpoints. |
+| [int-llm-sql](https://github.com/nmicic/int-llm-sql) | Runs integer MicroGPT inference inside SQLite and compares the generated output with the C reference. |
+| [int-llm-postscript](https://github.com/nmicic/int-llm-postscript) | Trains and samples MicroGPT in PostScript, reproducing the integer C checkpoint and training output byte for byte. |
+| [int-llm-brainfuck](https://github.com/nmicic/int-llm-brainfuck) | Generates Brainfuck programs for integer MicroGPT inference and training and records their results against C. |
+| [int-llm-viz](https://github.com/nmicic/int-llm-viz) | Shows the weights in a browser and replays all 122 recorded MicroGPT inference steps using BigInt. |
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

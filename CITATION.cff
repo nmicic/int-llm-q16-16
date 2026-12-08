@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use int-llm-q16-16, please cite this software revision."
+type: software
+title: "Mixed-precision MicroGPT training state (int-llm-q16-16)"
+authors:
+  - family-names: "Mićić"
+    given-names: "Nenad"
+    orcid: "https://orcid.org/0009-0005-6816-8621"
+repository-code: "https://github.com/nmicic/int-llm-q16-16"
+commit: "85669c563fc11a4a115509f54489223c671584ca"
+url: "https://github.com/nmicic/int-llm-q16-16/tree/85669c563fc11a4a115509f54489223c671584ca"
+license: Apache-2.0
+abstract: >-
+  This C trainer varies the precision used to store MicroGPT parameters,
+  gradients and Adam moments. On a 14,272-parameter model, config D's state
+  fits in 156,992 bytes versus 456,704 bytes at full width. Its
+  held-out loss was lower on each of 25 paired seeds, by 0.0218 on average.
+keywords:
+  - fixed-point arithmetic
+  - MicroGPT
+  - model training
+  - Adam optimizer
+  - numerical precision
