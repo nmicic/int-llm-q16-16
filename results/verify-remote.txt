@@ -1,0 +1,10 @@
+platform: Linux x86_64
+compiler: cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+STATE_ORACLE_CAPTURE=PASS path=build/state-oracle.json
+STATE_ORACLE_VERIFY=PASS
+STATE_ORACLE_CAPTURE=PASS path=build/state-oracle-config-D.json
+STATE_ORACLE_CONFIG_D_VERIFY=PASS
+Ran 45 tests
+OK
+REMOTE_TARGETS=PASS state-oracle-verify state-oracle-config-d-verify test
+REMOTE_CLEANUP=PASS nothing left of the work directory

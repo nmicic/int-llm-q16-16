@@ -26,6 +26,7 @@ int      probe_config(const char *spec)     { return trs_configure(spec); }
 int64_t probe_store(int which, int64_t v)   { return trs_store(which, v); }
 uint64_t probe_underflows(int which)        { return trs_state.a[which].underflows; }
 uint64_t probe_saturations(int which)       { return trs_state.a[which].saturations; }
+void     probe_seed(uint64_t seed)          { trs_state.dither_seed = seed; }
 """
 
 
@@ -68,6 +69,8 @@ class QuantizerTest(unittest.TestCase):
         for name in ("probe_underflows", "probe_saturations"):
             getattr(cls.lib, name).argtypes = [ctypes.c_int]
             getattr(cls.lib, name).restype = ctypes.c_uint64
+        cls.lib.probe_seed.argtypes = [ctypes.c_uint64]
+        cls.lib.probe_seed.restype = None
 
     @classmethod
     def tearDownClass(cls):
@@ -117,6 +120,30 @@ class QuantizerTest(unittest.TestCase):
         self.assertEqual(self.lib.probe_config(b"v=12"), 0)
         self.assertEqual(self.lib.probe_store(3, 1), 0)   # far below the F12 quantum
         self.assertEqual(self.lib.probe_underflows(3), 1)
+
+    def dithered(self, value, count, seed=7):
+        self.assertEqual(self.lib.probe_config(b"p=8:dither"), 0)
+        self.lib.probe_seed(seed)
+        return [self.lib.probe_store(0, value) for _ in range(count)]
+
+    def test_dither_keeps_the_mean_and_stays_on_the_grid(self):
+        quantum = 1 << (FP_PRECISION - 8)
+        for value in (quantum // 10, -quantum // 10, 5 * quantum + quantum // 3, -(3 * quantum + 1)):
+            floor = (value // quantum) * quantum
+            stored = self.dithered(value, 20000)
+            self.assertLessEqual(set(stored), {floor, floor + quantum})
+            # Three standard errors of the mean are at most 0.011 quanta here.
+            self.assertLess(abs(sum(stored) / len(stored) - value), 0.02 * quantum)
+
+    def test_dither_leaves_grid_values_alone(self):
+        quantum = 1 << (FP_PRECISION - 8)
+        for value in (0, quantum, -quantum, 123 * quantum):
+            self.assertEqual(set(self.dithered(value, 100)), {value})
+
+    def test_dither_repeats_for_a_seed_and_differs_between_seeds(self):
+        value = (1 << (FP_PRECISION - 8)) // 2
+        self.assertEqual(self.dithered(value, 500), self.dithered(value, 500))
+        self.assertNotEqual(self.dithered(value, 500), self.dithered(value, 500, seed=8))
 
     def test_bad_spec_is_rejected(self):
         for spec in (b"z=12", b"p", b"p=99", b"p=12/1", b"p=12:cube"):

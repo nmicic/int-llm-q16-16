@@ -1,0 +1,121 @@
+{
+  "bits": 12,
+  "rows": [
+    {
+      "spec": "full width",
+      "seed": 42,
+      "checkpoint_sha256": "466cfe9dba7b888cdaa23dedf4b10351826795793448c8e95dcb0f7a61ed33eb",
+      "checkpoint_bytes": 115576,
+      "packs_as_trained": false,
+      "packer_message": "ERROR: wte: source is not on F12 grid",
+      "packed_bytes": 29944,
+      "unpacks_to_the_same_bytes": true,
+      "packed_against_trained": {
+        "saved": {
+          "sample_hash": "0f6b22da7c9b715b",
+          "logits_hash": "ccfc707b7a9e01c1",
+          "logit_vectors": 122
+        },
+        "packed": {
+          "sample_hash": "0f6b22da7c9b715b",
+          "logits_hash": "0610f72f01c199cb",
+          "logit_vectors": 122
+        },
+        "equal": false,
+        "control_differs": true
+      }
+    },
+    {
+      "spec": "p=12/16,g=2/8,m=24/32,v=30/32",
+      "seed": 42,
+      "checkpoint_sha256": "53c74dfb829809732b409ecab34f8f686f43bfb28cf9c3fa1c44174d634450a5",
+      "checkpoint_bytes": 115576,
+      "packs_as_trained": true,
+      "packed_bytes": 29944,
+      "unpacks_to_the_same_bytes": true,
+      "packed_against_trained": {
+        "saved": {
+          "sample_hash": "50384a8c54bdf8ae",
+          "logits_hash": "57ebaa0d19563648",
+          "logit_vectors": 122
+        },
+        "packed": {
+          "sample_hash": "50384a8c54bdf8ae",
+          "logits_hash": "57ebaa0d19563648",
+          "logit_vectors": 122
+        },
+        "equal": true,
+        "control_differs": true
+      }
+    },
+    {
+      "spec": "p=12/16:dither,g=2/8:dither,m=24/32,v=30/32",
+      "seed": 42,
+      "checkpoint_sha256": "44d00bbf309c0eb5d34c3e7cf7212fce00d6e3fdaecc4614b8e42b827b533142",
+      "checkpoint_bytes": 115576,
+      "packs_as_trained": true,
+      "packed_bytes": 29944,
+      "unpacks_to_the_same_bytes": true,
+      "packed_against_trained": {
+        "saved": {
+          "sample_hash": "a06567dde654e743",
+          "logits_hash": "94664c52465cad99",
+          "logit_vectors": 123
+        },
+        "packed": {
+          "sample_hash": "a06567dde654e743",
+          "logits_hash": "94664c52465cad99",
+          "logit_vectors": 123
+        },
+        "equal": true,
+        "control_differs": true
+      }
+    },
+    {
+      "spec": "p=5/8:dither,g=2/8:dither,m=24/32,v=30/32",
+      "seed": 42,
+      "checkpoint_sha256": "276e82d8f53e2d21c02476b4f6f8d8febe24b328c097eea9e10dc864e6cad734",
+      "checkpoint_bytes": 115576,
+      "packs_as_trained": true,
+      "packed_bytes": 29944,
+      "unpacks_to_the_same_bytes": true,
+      "packed_against_trained": {
+        "saved": {
+          "sample_hash": "6379cf99b512c0a8",
+          "logits_hash": "acb6d59257aab681",
+          "logit_vectors": 131
+        },
+        "packed": {
+          "sample_hash": "6379cf99b512c0a8",
+          "logits_hash": "acb6d59257aab681",
+          "logit_vectors": 131
+        },
+        "equal": true,
+        "control_differs": true
+      }
+    },
+    {
+      "spec": "p=12/16,g=6/8,m=24/32,v=30/32",
+      "seed": 42,
+      "checkpoint_sha256": "2ea27f0571934b4db71c5a66053cd3313c55cedc4e91910e47d83bca0e2ef2ae",
+      "checkpoint_bytes": 115576,
+      "packs_as_trained": true,
+      "packed_bytes": 29944,
+      "unpacks_to_the_same_bytes": true,
+      "packed_against_trained": {
+        "saved": {
+          "sample_hash": "16a125012c3c6f0e",
+          "logits_hash": "05bec9d220a320f1",
+          "logit_vectors": 125
+        },
+        "packed": {
+          "sample_hash": "16a125012c3c6f0e",
+          "logits_hash": "05bec9d220a320f1",
+          "logit_vectors": 125
+        },
+        "equal": true,
+        "control_differs": true
+      }
+    }
+  ]
+}

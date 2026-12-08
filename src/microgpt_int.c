@@ -370,6 +370,69 @@ static inline void rmsnorm_bwd(const fixed_t *x, fixed_t scale,
 /* ------------------------------------------------------------------ */
 /*  Training forward pass (whole-sequence, fills activation arrays)    */
 /* ------------------------------------------------------------------ */
+/* Experiment: narrow factors for the matrix products of training.
+ *
+ * A vector is cut to `bits` signed bits: one shared power-of-two scale per
+ * vector, chosen so that its largest element fits, and each element rounded
+ * (or dithered) to that scale.
+ *
+ *   --backward-signal BITS  the vector that a linear layer's backward step
+ *       receives, dithered unless :nearest is given. Both backward products
+ *       then have one narrow factor: the weight gradient is signal times
+ *       activation, the gradient passed down is signal times weight. The
+ *       residual path keeps the wide vector.
+ *   --forward-activation BITS  the vector that a linear layer reads in the
+ *       forward pass, rounded to nearest so that the model stays a fixed
+ *       function. It is cut in place, so the backward pass sees the same
+ *       values. (With more than one layer this would also cut the residual
+ *       stream at the layer boundary.)
+ *
+ * Both are off by default, and then every vector is used as it is. */
+#ifdef MGPT_TRAIN_STATE
+static int mgpt_signal_bits = 0, mgpt_signal_dither = 1, mgpt_activation_bits = 0;
+static uint64_t mgpt_signal_draws = 0;
+#define MGPT_SIGNAL_MAX ((MLP_DIM) > (MAX_CHARS + 1) ? (MLP_DIM) : (MAX_CHARS + 1))
+
+static void mgpt_narrow(const fixed_t *g, int n, int bits, int dither, fixed_t *out) {
+    uint64_t top = 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t a = g[i] < 0 ? (uint64_t)0 - (uint64_t)g[i] : (uint64_t)g[i];
+        if (a > top) top = a;
+    }
+    int width = 0;
+    while (width < 63 && (top >> width)) width++;
+    int dropped = width - (bits - 1);
+    if (dropped < 0) dropped = 0;
+    int64_t limit = (((int64_t)1 << (bits - 1)) - 1) * ((int64_t)1 << dropped);
+    for (int i = 0; i < n; i++) {
+        int64_t v = dither
+            ? trs_dither_grid(g[i], dropped,
+                              trs_dither_bits(trs_state.dither_seed, TRS_ARRAY_N,
+                                              mgpt_signal_draws++))
+            : trs_round_grid(g[i], dropped);
+        if (v > limit) v = limit;      /* rounding up may leave the range by one code */
+        if (v < -limit) v = -limit;
+        out[i] = v;
+    }
+}
+
+static const fixed_t *mgpt_signal(const fixed_t *g, int n) {
+    static fixed_t narrow[MGPT_SIGNAL_MAX];
+    if (!mgpt_signal_bits) return g;
+    mgpt_narrow(g, n, mgpt_signal_bits, mgpt_signal_dither, narrow);
+    return narrow;
+}
+
+static void mgpt_activation(fixed_t *x, int n) {
+    if (mgpt_activation_bits) mgpt_narrow(x, n, mgpt_activation_bits, 0, x);
+}
+#define MGPT_SIGNAL(g, n) mgpt_signal((g), (n))
+#define MGPT_ACTIVATION(x, n) mgpt_activation((x), (n))
+#else
+#define MGPT_SIGNAL(g, n) (g)
+#define MGPT_ACTIVATION(x, n) ((void)0)
+#endif
+
 static fixed_t gpt_forward(int n, const int *tokens) {
     fixed_t logits[MAX_CHARS + 1];
 
@@ -387,6 +450,7 @@ static fixed_t gpt_forward(int n, const int *tokens) {
         for (int t = 0; t < n; t++) {
             fwd_rms_attn[t] = rmsnorm_fwd(fwd_x_in[t], N_EMBD, fwd_xn_attn[t],
                                            &fwd_rms_ms_attn[t]);
+            MGPT_ACTIVATION(fwd_xn_attn[t], N_EMBD);
             linear_fwd(fwd_xn_attn[t], attn_wq[li], N_EMBD, N_EMBD, fwd_q[t]);
             linear_fwd(fwd_xn_attn[t], attn_wk[li], N_EMBD, N_EMBD, fwd_k[t]);
             linear_fwd(fwd_xn_attn[t], attn_wv[li], N_EMBD, N_EMBD, fwd_v[t]);
@@ -431,6 +495,7 @@ static fixed_t gpt_forward(int n, const int *tokens) {
         /* Wo projection + attention residual */
         for (int t = 0; t < n; t++) {
             fixed_t wo_out[N_EMBD];
+            MGPT_ACTIVATION(fwd_attn_out[t], N_EMBD);
             linear_fwd(fwd_attn_out[t], attn_wo[li], N_EMBD, N_EMBD, wo_out);
             for (int i = 0; i < N_EMBD; i++)
                 fwd_x_mid[t][i] = wo_out[i] + fwd_x_in[t][i];
@@ -440,12 +505,14 @@ static fixed_t gpt_forward(int n, const int *tokens) {
         for (int t = 0; t < n; t++) {
             fwd_rms_mlp[t] = rmsnorm_fwd(fwd_x_mid[t], N_EMBD, fwd_xn_mlp[t],
                                           &fwd_rms_ms_mlp[t]);
+            MGPT_ACTIVATION(fwd_xn_mlp[t], N_EMBD);
             linear_fwd(fwd_xn_mlp[t], mlp_fc1[li], MLP_DIM, N_EMBD,
                        fwd_mlp_pre[t]);
             for (int i = 0; i < MLP_DIM; i++)
                 fwd_mlp_post[t][i] =
                     fwd_mlp_pre[t][i] > 0 ? fwd_mlp_pre[t][i] : 0; /* ReLU */
             fixed_t fc2_out[N_EMBD];
+            MGPT_ACTIVATION(fwd_mlp_post[t], MLP_DIM);
             linear_fwd(fwd_mlp_post[t], mlp_fc2[li], N_EMBD, MLP_DIM, fc2_out);
             for (int i = 0; i < N_EMBD; i++)
                 fwd_x_out[t][i] = fc2_out[i] + fwd_x_mid[t][i];
@@ -455,6 +522,7 @@ static fixed_t gpt_forward(int n, const int *tokens) {
     /* LM head -> softmax -> cross-entropy loss */
     fixed_t total_loss = 0;
     for (int t = 0; t < n; t++) {
+        MGPT_ACTIVATION(fwd_x_out[t], N_EMBD);
         linear_fwd(fwd_x_out[t], lm_head, vocab_size, N_EMBD, logits);
         softmax_fwd(logits, vocab_size, fwd_probs[t]);
         fixed_t prob = fwd_probs[t][tokens[t + 1]];
@@ -486,15 +554,17 @@ static void gpt_backward(int n, const int *tokens) {
 
         fixed_t dx[N_EMBD];
         memset(dx, 0, sizeof(dx));
-        linear_bwd_x(lm_head, dl, vocab_size, N_EMBD, dx);
-        linear_bwd_w(fwd_x_out[t], dl, vocab_size, N_EMBD, d_lm_head);
+        const fixed_t *g_head = MGPT_SIGNAL(dl, vocab_size);
+        linear_bwd_x(lm_head, g_head, vocab_size, N_EMBD, dx);
+        linear_bwd_w(fwd_x_out[t], g_head, vocab_size, N_EMBD, d_lm_head);
 
         for (int li = N_LAYER - 1; li >= 0; li--) {
             /* MLP backward */
             fixed_t d_h2[MLP_DIM];
             memset(d_h2, 0, sizeof(d_h2));
-            linear_bwd_x(mlp_fc2[li], dx, N_EMBD, MLP_DIM, d_h2);
-            linear_bwd_w(fwd_mlp_post[t], dx, N_EMBD, MLP_DIM,
+            const fixed_t *g_fc2 = MGPT_SIGNAL(dx, N_EMBD);
+            linear_bwd_x(mlp_fc2[li], g_fc2, N_EMBD, MLP_DIM, d_h2);
+            linear_bwd_w(fwd_mlp_post[t], g_fc2, N_EMBD, MLP_DIM,
                          d_mlp_fc2[li]);
 
             fixed_t d_h1[MLP_DIM];
@@ -505,8 +575,9 @@ static void gpt_backward(int n, const int *tokens) {
 
             fixed_t d_xn_mlp[N_EMBD];
             memset(d_xn_mlp, 0, sizeof(d_xn_mlp));
-            linear_bwd_x(mlp_fc1[li], d_h1, MLP_DIM, N_EMBD, d_xn_mlp);
-            linear_bwd_w(fwd_xn_mlp[t], d_h1, MLP_DIM, N_EMBD,
+            const fixed_t *g_fc1 = MGPT_SIGNAL(d_h1, MLP_DIM);
+            linear_bwd_x(mlp_fc1[li], g_fc1, MLP_DIM, N_EMBD, d_xn_mlp);
+            linear_bwd_w(fwd_xn_mlp[t], g_fc1, MLP_DIM, N_EMBD,
                          d_mlp_fc1[li]);
 
             fixed_t d_x_mid[N_EMBD];
@@ -519,8 +590,9 @@ static void gpt_backward(int n, const int *tokens) {
             /* Wo backward */
             fixed_t d_ao[N_EMBD];
             memset(d_ao, 0, sizeof(d_ao));
-            linear_bwd_x(attn_wo[li], dx, N_EMBD, N_EMBD, d_ao);
-            linear_bwd_w(fwd_attn_out[t], dx, N_EMBD, N_EMBD,
+            const fixed_t *g_wo = MGPT_SIGNAL(dx, N_EMBD);
+            linear_bwd_x(attn_wo[li], g_wo, N_EMBD, N_EMBD, d_ao);
+            linear_bwd_w(fwd_attn_out[t], g_wo, N_EMBD, N_EMBD,
                          d_attn_wo[li]);
 
             /* Attention backward: accumulate dk, dv; compute dq */
@@ -568,14 +640,17 @@ static void gpt_backward(int n, const int *tokens) {
             fixed_t d_xn[N_EMBD];
             memset(d_xn, 0, sizeof(d_xn));
 
-            linear_bwd_x(attn_wq[li], bwd_dq[t], N_EMBD, N_EMBD, d_xn);
-            linear_bwd_w(fwd_xn_attn[t], bwd_dq[t], N_EMBD, N_EMBD,
+            const fixed_t *g_q = MGPT_SIGNAL(bwd_dq[t], N_EMBD);
+            linear_bwd_x(attn_wq[li], g_q, N_EMBD, N_EMBD, d_xn);
+            linear_bwd_w(fwd_xn_attn[t], g_q, N_EMBD, N_EMBD,
                          d_attn_wq[li]);
-            linear_bwd_x(attn_wk[li], bwd_dk[t], N_EMBD, N_EMBD, d_xn);
-            linear_bwd_w(fwd_xn_attn[t], bwd_dk[t], N_EMBD, N_EMBD,
+            const fixed_t *g_k = MGPT_SIGNAL(bwd_dk[t], N_EMBD);
+            linear_bwd_x(attn_wk[li], g_k, N_EMBD, N_EMBD, d_xn);
+            linear_bwd_w(fwd_xn_attn[t], g_k, N_EMBD, N_EMBD,
                          d_attn_wk[li]);
-            linear_bwd_x(attn_wv[li], bwd_dv[t], N_EMBD, N_EMBD, d_xn);
-            linear_bwd_w(fwd_xn_attn[t], bwd_dv[t], N_EMBD, N_EMBD,
+            const fixed_t *g_v = MGPT_SIGNAL(bwd_dv[t], N_EMBD);
+            linear_bwd_x(attn_wv[li], g_v, N_EMBD, N_EMBD, d_xn);
+            linear_bwd_w(fwd_xn_attn[t], g_v, N_EMBD, N_EMBD,
                          d_attn_wv[li]);
 
             fixed_t d_x_in[N_EMBD];
@@ -630,6 +705,174 @@ static void adam_update(fixed_t *p, fixed_t *g, fixed_t *m, fixed_t *v,
         g[i] = 0;
     }
 }
+
+/* ------------------------------------------------------------------ */
+/*  Weight view (experiment)                                           */
+/*  The optimizer keeps its parameters at full width. Forward and      */
+/*  backward run on a copy rounded to a coarser grid, so the gradient  */
+/*  is taken at the rounded weights and applied to the wide ones. The  */
+/*  rounded copy is the model that would be deployed. The view can     */
+/*  start at a later step, after training at full width.              */
+/* ------------------------------------------------------------------ */
+#ifdef MGPT_TRAIN_STATE
+typedef struct {
+    int fraction_bits;     /* retained fractional bits, 0..48 */
+    int container_bits;    /* code width, 2..64; 64 leaves the code unclamped */
+} mgpt_view_t;
+
+typedef struct { fixed_t *values; int size; } mgpt_view_tensor_t;
+#define MGPT_VIEW_TENSORS (3 + 6 * N_LAYER)
+
+static int mgpt_view_tensors(mgpt_view_tensor_t *out) {
+    int es = vocab_size * N_EMBD, ps = BLOCK_SIZE * N_EMBD;
+    int as = N_EMBD * N_EMBD, ms = MLP_DIM * N_EMBD, n = 0;
+    out[n++] = (mgpt_view_tensor_t){wte, es};
+    out[n++] = (mgpt_view_tensor_t){wpe, ps};
+    out[n++] = (mgpt_view_tensor_t){lm_head, es};
+    for (int i = 0; i < N_LAYER; i++) {
+        out[n++] = (mgpt_view_tensor_t){attn_wq[i], as};
+        out[n++] = (mgpt_view_tensor_t){attn_wk[i], as};
+        out[n++] = (mgpt_view_tensor_t){attn_wv[i], as};
+        out[n++] = (mgpt_view_tensor_t){attn_wo[i], as};
+        out[n++] = (mgpt_view_tensor_t){mlp_fc1[i], ms};
+        out[n++] = (mgpt_view_tensor_t){mlp_fc2[i], ms};
+    }
+    return n;
+}
+
+/* F or F/W, the grammar of one --train-state field without its name. */
+static int mgpt_view_parse(const char *spec, mgpt_view_t *view) {
+    char *end = NULL;
+    long f = strtol(spec, &end, 10), w = 64;
+    if (end == spec) return -1;
+    if (*end == '/') {
+        const char *digits = end + 1;
+        w = strtol(digits, &end, 10);
+        if (end == digits) return -1;
+    }
+    if (*end || f < 0 || f > FP_PRECISION || w < 2 || w > 64) return -1;
+    view->fraction_bits = (int)f;
+    view->container_bits = (int)w;
+    return 0;
+}
+
+/* The rule of trs_quantize_one: round halfway cases away from zero, then
+ * clamp the code to its container. */
+static fixed_t mgpt_view_round(fixed_t value, mgpt_view_t view, int *clamped) {
+    int dropped = FP_PRECISION - view.fraction_bits;
+    int64_t code = trs_round_grid(value, dropped) >> dropped;
+    if (view.container_bits < 64) {
+        int64_t limit = ((int64_t)1 << (view.container_bits - 1)) - 1;
+        if (code > limit) { code = limit; (*clamped)++; }
+        if (code < -limit - 1) { code = -limit - 1; (*clamped)++; }
+    }
+    return (fixed_t)(code * ((int64_t)1 << dropped));
+}
+
+static fixed_t *mgpt_view_saved;   /* the wide parameters while a view is active */
+
+/* Replace every parameter by its rounded value and keep the wide one.
+ * Returns how many parameters the container clamped; *changed, if given,
+ * receives how many parameters the rounding altered at all. Zero means the
+ * parameters already were codes of this grid. */
+static int mgpt_view_enter(mgpt_view_t view, int *changed) {
+    mgpt_view_tensor_t tensors[MGPT_VIEW_TENSORS];
+    int count = mgpt_view_tensors(tensors), clamped = 0, altered = 0;
+    if (!mgpt_view_saved) {
+        size_t total = 0;
+        for (int k = 0; k < count; k++) total += (size_t)tensors[k].size;
+        mgpt_view_saved = (fixed_t *)malloc(total * sizeof(fixed_t));
+        if (!mgpt_view_saved) { perror("weight view"); exit(1); }
+    }
+    fixed_t *saved = mgpt_view_saved;
+    for (int k = 0; k < count; k++) {
+        fixed_t *w = tensors[k].values;
+        for (int i = 0; i < tensors[k].size; i++) {
+            saved[i] = w[i];
+            w[i] = mgpt_view_round(w[i], view, &clamped);
+            altered += w[i] != saved[i];
+        }
+        saved += tensors[k].size;
+    }
+    if (changed) *changed = altered;
+    return clamped;
+}
+
+static void mgpt_view_exit(void) {
+    mgpt_view_tensor_t tensors[MGPT_VIEW_TENSORS];
+    int count = mgpt_view_tensors(tensors);
+    const fixed_t *saved = mgpt_view_saved;
+    for (int k = 0; k < count; k++) {
+        memcpy(tensors[k].values, saved,
+               (size_t)tensors[k].size * sizeof(fixed_t));
+        saved += tensors[k].size;
+    }
+}
+
+/* Mean loss per document over docs[start, start + count), with the current
+ * parameters. One pass of training uses documents 0 .. stop_after - 1, so a
+ * range that starts at stop_after holds documents the trainer never saw. */
+static fixed_t mgpt_eval_loss(int start, int count) {
+    int64_t sum = 0;   /* Q16.32: 2^15 documents of loss 2^16 stay in range */
+    for (int d = start; d < start + count; d++) {
+        const char *doc = docs[d];
+        int doc_len = (int)strlen(doc);
+        int tokens[MAX_DOC_LEN + 2];
+        tokens[0] = BOS;
+        for (int i = 0; i < doc_len; i++)
+            tokens[i + 1] = char_to_id(doc[i]);
+        tokens[doc_len + 1] = BOS;
+        int n = BLOCK_SIZE < (doc_len + 1) ? BLOCK_SIZE : (doc_len + 1);
+        sum += gpt_forward(n, tokens) >> 16;
+    }
+    return (fixed_t)((sum / count) * 65536);
+}
+
+/* Print the loss of the trained parameters, then of their rounding to each
+ * grid in the comma-separated list. The parameters are left unchanged. */
+static int mgpt_eval_report(int start, int count, const char *views) {
+    if (start > num_docs - count) {
+        fprintf(stderr, "--eval range exceeds the %d documents\n", num_docs);
+        return -1;
+    }
+    mgpt_view_tensor_t tensors[MGPT_VIEW_TENSORS];
+    int tensor_count = mgpt_view_tensors(tensors);
+    fixed_t max_abs = 0;
+    for (int k = 0; k < tensor_count; k++)
+        for (int i = 0; i < tensors[k].size; i++) {
+            fixed_t a = tensors[k].values[i];
+            if (a < 0) a = -a;
+            if (a > max_abs) max_abs = a;
+        }
+    printf("eval view=none docs=%d:%d loss=%.6f clamped=0 max_abs=%.6f\n",
+           start, count, fp_to_double(mgpt_eval_loss(start, count)),
+           fp_to_double(max_abs));
+    for (const char *t = views; t && *t; ) {
+        size_t n = strcspn(t, ",");
+        char spec[32];
+        mgpt_view_t view;
+        if (n == 0 || n >= sizeof spec) {
+            fprintf(stderr, "bad --eval-views list\n");
+            return -1;
+        }
+        memcpy(spec, t, n);
+        spec[n] = 0;
+        if (mgpt_view_parse(spec, &view) != 0) {
+            fprintf(stderr, "bad view %s: expected F or F/W\n", spec);
+            return -1;
+        }
+        int changed = 0;
+        int clamped = mgpt_view_enter(view, &changed);
+        fixed_t loss = mgpt_eval_loss(start, count);
+        mgpt_view_exit();
+        printf("eval view=%s docs=%d:%d loss=%.6f clamped=%d changed=%d\n",
+               spec, start, count, fp_to_double(loss), clamped, changed);
+        t += n;
+        if (*t == ',') t++;
+    }
+    return 0;
+}
+#endif /* MGPT_TRAIN_STATE */
 #endif /* !MGPT_NO_TRAIN */
 
 /* ------------------------------------------------------------------ */
@@ -1246,6 +1489,9 @@ int main(int argc, char **argv) {
     const char *train_state_spec = NULL, *report_path = NULL;
     const char *init_from_path = NULL;
     const char *state_hashes_path = NULL;
+    const char *weight_view_spec = NULL, *eval_spec = NULL;
+    const char *eval_views_spec = NULL, *weight_view_from_spec = NULL;
+    const char *backward_signal_spec = NULL, *forward_activation_spec = NULL;
     int stop_after = MGPT_TRAIN_SCHEDULE_STEPS;
     unsigned long long seed = 0; int seed_given = 0;
     for (int i = 1; i < argc; i++) {
@@ -1261,6 +1507,14 @@ int main(int argc, char **argv) {
             init_from_path = argv[++i];
         else if (strcmp(argv[i], "--state-hashes") == 0 && i + 1 < argc)
             state_hashes_path = argv[++i];
+        else if (strcmp(argv[i], "--weight-view") == 0 && i + 1 < argc)
+            weight_view_spec = argv[++i];
+        else if (strcmp(argv[i], "--weight-view-from") == 0 && i + 1 < argc)
+            weight_view_from_spec = argv[++i];
+        else if (strcmp(argv[i], "--eval") == 0 && i + 1 < argc)
+            eval_spec = argv[++i];
+        else if (strcmp(argv[i], "--eval-views") == 0 && i + 1 < argc)
+            eval_views_spec = argv[++i];
         else if (strcmp(argv[i], "--stop-after") == 0 && i + 1 < argc) {
             char *end = NULL;
             long parsed = strtol(argv[++i], &end, 10);
@@ -1285,16 +1539,24 @@ int main(int argc, char **argv) {
                 t += n; if (*t == ',') t++;
             }
         }
+        else if (strcmp(argv[i], "--backward-signal") == 0 && i + 1 < argc)
+            backward_signal_spec = argv[++i];
+        else if (strcmp(argv[i], "--forward-activation") == 0 && i + 1 < argc)
+            forward_activation_spec = argv[++i];
         else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
             seed = strtoull(argv[++i], NULL, 10); seed_given = 1;
         }
         else {
             fprintf(stderr,
                     "usage: %s [--save model.mgw] [--load model.mgw]\n"
-                    "          [--train-state p=F[/W],g=F[/W],m=F[/W],v=F[/W][:sqrt]]\n"
+                    "          [--train-state p=F[/W][:dither],g=F[/W],m=F[/W],v=F[/W][:sqrt]]\n"
                     "          [--report-json out.json] [--seed N]\n"
                     "          [--stop-after N] [--state-hashes out.jsonl]\n"
                     "          [--freeze emb,head,attn,mlp|body] [--init-from model.mgw]\n"
+                    "          [--weight-view F[/W]] [--weight-view-from STEP]\n"
+                    "          [--eval START:COUNT]\n"
+                    "          [--eval-views F[/W],...]\n"
+                    "          [--backward-signal BITS[:nearest]] [--forward-activation BITS]\n"
                     "  (no args: train from input.txt, then sample)\n",
                     argv[0]);
             return 1;
@@ -1302,7 +1564,76 @@ int main(int argc, char **argv) {
     }
 #ifdef MGPT_TRAIN_STATE
     if (trs_configure(train_state_spec) != 0) return 1;
+    trs_state.dither_seed = seed_given ? seed : 42;   /* 42 is the oracle's seed */
+    mgpt_view_t weight_view = {FP_PRECISION, 64};
+    int eval_start = 0, eval_count = 0, weight_view_from = 0;
+    if (weight_view_from_spec) {
+        char *end = NULL;
+        long first = strtol(weight_view_from_spec, &end, 10);
+        if (!weight_view_spec || end == weight_view_from_spec || *end ||
+            first < 0 || first >= MGPT_TRAIN_SCHEDULE_STEPS) {
+            fprintf(stderr, "--weight-view-from takes a step below %d and needs --weight-view\n",
+                    MGPT_TRAIN_SCHEDULE_STEPS);
+            return 1;
+        }
+        weight_view_from = (int)first;
+    }
+    if (weight_view_spec && mgpt_view_parse(weight_view_spec, &weight_view) != 0) {
+        fprintf(stderr, "--weight-view takes F or F/W\n");
+        return 1;
+    }
+    if (eval_spec) {
+        char *end = NULL;
+        long first = strtol(eval_spec, &end, 10), docs_wanted = 0;
+        if (end != eval_spec && *end == ':') {
+            const char *digits = end + 1;
+            docs_wanted = strtol(digits, &end, 10);
+        }
+        if (*end || first < 0 || docs_wanted < 1 || docs_wanted > 32768) {
+            fprintf(stderr, "--eval takes START:COUNT with COUNT in [1,32768]\n");
+            return 1;
+        }
+        eval_start = (int)first;
+        eval_count = (int)docs_wanted;
+    }
+    if (eval_views_spec && !eval_spec) {
+        fprintf(stderr, "--eval-views requires --eval\n");
+        return 1;
+    }
+    if (backward_signal_spec) {
+        char *end = NULL;
+        long bits = strtol(backward_signal_spec, &end, 10);
+        if (end == backward_signal_spec || bits < 2 || bits > 32 ||
+            (*end && strcmp(end, ":nearest") != 0)) {
+            fprintf(stderr, "--backward-signal takes BITS in [2,32], optionally :nearest\n");
+            return 1;
+        }
+        mgpt_signal_bits = (int)bits;
+        mgpt_signal_dither = *end == 0;
+    }
+    if (forward_activation_spec) {
+        char *end = NULL;
+        long bits = strtol(forward_activation_spec, &end, 10);
+        if (end == forward_activation_spec || *end || bits < 2 || bits > 32) {
+            fprintf(stderr, "--forward-activation takes BITS in [2,32]\n");
+            return 1;
+        }
+        mgpt_activation_bits = (int)bits;
+    }
+    if ((weight_view_spec || backward_signal_spec || forward_activation_spec) && state_hashes_path) {
+        fprintf(stderr, "--state-hashes describes the trainer without a weight view or narrow signals\n");
+        return 1;
+    }
+    if (load_path && (weight_view_spec || eval_spec || backward_signal_spec || forward_activation_spec)) {
+        fprintf(stderr, "--weight-view/--eval/--backward-signal/--forward-activation require a training run\n");
+        return 1;
+    }
 #else
+    if (weight_view_spec || weight_view_from_spec || eval_spec || eval_views_spec ||
+        backward_signal_spec || forward_activation_spec) {
+        fprintf(stderr, "--weight-view/--eval/--backward-signal/--forward-activation require -DMGPT_TRAIN_STATE\n");
+        return 1;
+    }
     if (train_state_spec) {
         fprintf(stderr, "--train-state requires -DMGPT_TRAIN_STATE\n");
         return 1;
@@ -1420,6 +1751,10 @@ int main(int argc, char **argv) {
         tokens[doc_len + 1] = BOS;
         int n = BLOCK_SIZE < (doc_len + 1) ? BLOCK_SIZE : (doc_len + 1);
 
+#ifdef MGPT_TRAIN_STATE
+        int view_step = weight_view_spec && step >= weight_view_from;
+        if (view_step) mgpt_view_enter(weight_view, NULL);
+#endif
         fixed_t loss = gpt_forward(n, tokens);
 #ifdef MGPT_TRAIN_STATE
         mgpt_training_trace_step("forward-loss", step + 1, n, tokens,
@@ -1427,6 +1762,7 @@ int main(int argc, char **argv) {
 #endif
         gpt_backward(n, tokens);
 #ifdef MGPT_TRAIN_STATE
+        if (view_step) mgpt_view_exit();
         mgpt_training_trace_step("backward-gradient", step + 1, n, tokens,
                                  loss, beta1_pow, beta2_pow, 0, 1, 1);
 #endif
@@ -1503,6 +1839,9 @@ int main(int argc, char **argv) {
     mgpt_training_trace_complete(run_steps, last_loss, beta1_pow,
                                  beta2_pow, last_lr_t);
     mgpt_training_trace_close();
+    if (eval_count &&
+        mgpt_eval_report(eval_start, eval_count, eval_views_spec) != 0)
+        return 1;
 #endif
 
     /* Save BEFORE sampling: the file then carries the exact PRNG state
