@@ -12,7 +12,7 @@ The byte counts cover parameters, gradients and both Adam moments at their speci
 
 The C trainer and arithmetic header come through the precision ladder from the original integer MicroGPT implementation. The ladder studies stored inference weights. This project measures memory use and convergence during training. Run `make gradient-paired` with Python 3 to reproduce the loss comparisons from the recorded per-seed runs. [Original C implementation](https://github.com/nmicic/int-llm) · [Precision ladder](https://github.com/nmicic/int-llm-precision-ladder) · [Source provenance](PROVENANCE.md)
 
-**Nenad Micic, Belgium** · [LinkedIn](https://be.linkedin.com/in/nenadmicic) · [ORCID](https://orcid.org/0009-0005-6816-8621) · [Citation and BibTeX](citation.md)
+**Nenad Micic, Belgium** · [LinkedIn](https://be.linkedin.com/in/nenadmicic) · [ORCID](https://orcid.org/0009-0005-6816-8621) · [Citation and BibTeX](citation.md) · [All versions on Zenodo](https://doi.org/10.5281/zenodo.25017383)
 
 ## Why it matters
 
